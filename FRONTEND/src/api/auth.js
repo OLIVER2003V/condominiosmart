@@ -1,25 +1,33 @@
+// src/api/auth.js
 import axios from "axios";
 
+/**
+ * BASE URL
+ * Usa tus variables: VITE_API_URL (principal).
+ * Asegúrate que termine en /api/ y con / final.
+ * En Render: VITE_API_URL=https://<tu-backend>.onrender.com/api/
+ */
 const RAW_BASE =
-  import.meta.env.VITE_API_BASE ||
-  import.meta.env.VITE_API_URL ||
+  import.meta.env.VITE_API_URL ||        // ← tu variable principal
+  import.meta.env.VITE_API_BASE ||       // compat opcional
+  import.meta.env.VITE_API_BASE_URL ||   // compat opcional
   "http://127.0.0.1:8000/api/";
-// Normaliza: garantiza que termine en '/'
+
 const BASE = RAW_BASE.endsWith("/") ? RAW_BASE : RAW_BASE + "/";
 
-const LOGIN_PATH = (import.meta.env.VITE_API_LOGIN_PATH || "auth/login/").replace(/^\/+/, "");
-const ME_PATH = (import.meta.env.VITE_API_ME_PATH || "auth/me/").replace(/^\/+/, "");
+/** Rutas configurables (sin slash inicial) */
+const LOGIN_PATH     = (import.meta.env.VITE_API_LOGIN_PATH  || "auth/login/").replace(/^\/+/, "");
+const ME_PATH        = (import.meta.env.VITE_API_ME_PATH     || "auth/me/").replace(/^\/+/, "");
 const ME_UPDATE_PATH = (import.meta.env.VITE_API_UPDATE_PATH || "auth/me/update/").replace(/^\/+/, "");
-const CHANGE_PASSWORD = "auth/change-password/";
 
-//CLIENTE AXIOS
+/** Cliente axios */
 export const api = axios.create({
   baseURL: BASE,
   headers: { Accept: "application/json", "Content-Type": "application/json" },
   timeout: 15000,
 });
 
-//FUNCION TOKEN
+/** Token (Django TokenAuth) */
 export function setAuthToken(token) {
   if (token) {
     localStorage.setItem("token", token);
@@ -30,11 +38,17 @@ export function setAuthToken(token) {
   }
 }
 
-// Si hay token guardado, lo cargamos al iniciar.
+/** Carga token guardado al iniciar */
 const saved = localStorage.getItem("token");
 if (saved) setAuthToken(saved);
 
-// 🔎 logea cada request para verificar la URL final (solo en dev)
+/** (Opcional) Token estático para DEMO/QA únicamente */
+const STATIC_TOKEN = import.meta.env.VITE_API_STATIC_TOKEN;
+if (!saved && STATIC_TOKEN) {
+  setAuthToken(STATIC_TOKEN);
+}
+
+/** Logs de requests en dev */
 api.interceptors.request.use((cfg) => {
   if (import.meta.env.DEV) {
     const full = new URL(cfg.url ?? "", cfg.baseURL ?? window.location.origin).toString();
@@ -43,7 +57,7 @@ api.interceptors.request.use((cfg) => {
   return cfg;
 });
 
-// Limpieza automática si el backend responde 401
+/** Limpieza automática si backend responde 401 */
 api.interceptors.response.use(
   (r) => r,
   (error) => {
@@ -55,7 +69,7 @@ api.interceptors.response.use(
   }
 );
 
-// --- util: traducir errores de DRF a mensajes amigables
+/** Traducción de errores comunes de DRF en login */
 export function friendlyLoginError(err) {
   const data = err?.response?.data || {};
 
@@ -83,7 +97,7 @@ export function friendlyLoginError(err) {
   return "Error al iniciar sesión. Inténtalo de nuevo.";
 }
 
-//POST MANDA CREDENCIALES AL ENDPOINT
+/** Auth API */
 export async function login(username, password) {
   try {
     const { data, status } = await api.post(LOGIN_PATH, {
@@ -109,20 +123,6 @@ export async function login(username, password) {
     setAuthToken(token);
     return { token };
   } catch (err) {
-    if (import.meta.env.DEV) {
-      if (axios.isAxiosError?.(err)) {
-        console.warn("[LOGIN AXIOS ERROR]", {
-          status: err.response?.status,
-          body: err.response?.data,
-          url: (err.config?.baseURL || "") + (err.config?.url || ""),
-          method: err.config?.method,
-          code: err.code,
-          message: err.message,
-        });
-      } else {
-        console.warn("[LOGIN GENERIC ERROR]", { name: err?.name, message: err?.message });
-      }
-    }
     const friendly = friendlyLoginError(err);
     const e = new Error(friendly);
     e.original = err;
@@ -130,7 +130,6 @@ export async function login(username, password) {
   }
 }
 
-//GET LLAMA AL ENDPOINT Y DEVUELVE EL USUARIO SOLO SI EL HEADER AUTHORIZATION YA FUE SETEADO
 export async function me() {
   const { data } = await api.get(ME_PATH);
   return data;
@@ -142,40 +141,35 @@ export async function updateMe(payload) {
 }
 
 export async function changePassword({ current_password, new_password }) {
-  const { data } = await api.post(CHANGE_PASSWORD, {
+  const { data } = await api.post("auth/change-password/", {
     current_password,
     new_password,
   });
   return data;
 }
 
-//LIMPIA EL TOKEN, HEADER Y CACHE
 export function logout() {
   setAuthToken(null);
   localStorage.removeItem("me");
 }
 
-// ====== HELPERS HTTP (añadidos) ======
+/** Helpers HTTP */
 export async function get(path, config = {}) {
   const { data } = await api.get(path.replace(/^\/+/, ""), config);
   return data;
 }
-
 export async function post(path, body = {}, config = {}) {
   const { data } = await api.post(path.replace(/^\/+/, ""), body, config);
   return data;
 }
-
 export async function patch(path, body = {}, config = {}) {
   const { data } = await api.patch(path.replace(/^\/+/, ""), body, config);
   return data;
 }
-
 export async function del(path, config = {}) {
   const { data } = await api.delete(path.replace(/^\/+/, ""), config);
   return data;
 }
-
 export async function postForm(path, formData, config = {}) {
   const cfg = {
     ...config,
@@ -187,7 +181,7 @@ export async function postForm(path, formData, config = {}) {
 
 export default api;
 
-// ====== ROLES / HELPERS ======
+/** ROLES + helper */
 export const ROLES = {
   ADMIN: "ADMIN",
   STAFF: "STAFF",
@@ -206,7 +200,7 @@ export function getRole(obj) {
     ADMINISTRADOR: "ADMIN",
     STAFF: "STAFF",
     PERSONAL: "STAFF",
-    RESIDENT: "RESIDENTE",
+    RESIDENT: "RESIDENT",
     RESIDENTE: "RESIDENT",
     CLIENT: "CLIENTE",
     CLIENTE: "CLIENTE",
@@ -214,23 +208,8 @@ export function getRole(obj) {
   return map[r] ?? r;
 }
 
-//API DE USUARIOS
-const USERS_BASE = import.meta.env.VITE_API_USERS_PATH ?? "admin/users/";
-
-function cleanUserPayload(input, isCreate = false) {
-  const p = { ...input };
-  for (const k of ["email", "first_name", "last_name"]) {
-    if (!p[k]) delete p[k];
-  }
-  if (!isCreate && !p.password) delete p.password;
-  if (typeof p.role === "string" && p.role.trim()) {
-    const out = p.role.trim().toUpperCase();
-    const mapOut = { PERSONAL: "STAFF", RESIDENTE: "RESIDENT" };
-    p.role_input = mapOut[out] || out;
-    delete p.role;
-  }
-  return p;
-}
+/** Users API (admin) */
+const USERS_BASE = (import.meta.env.VITE_API_USERS_PATH ?? "admin/users/").replace(/^\/+/, "");
 
 export async function listUsers(params = {}) {
   const { data } = await api.get(USERS_BASE, { params });
@@ -238,22 +217,36 @@ export async function listUsers(params = {}) {
 }
 
 export async function createUser(payload) {
-  const { data } = await api.post(USERS_BASE, cleanUserPayload(payload, true));
+  const p = { ...payload };
+  for (const k of ["email", "first_name", "last_name"]) {
+    if (!p[k]) delete p[k];
+  }
+  if (typeof p.role === "string" && p.role.trim()) {
+    const out = p.role.trim().toUpperCase();
+    const mapOut = { PERSONAL: "STAFF", RESIDENTE: "RESIDENT" };
+    p.role_input = mapOut[out] || out;
+    delete p.role;
+  }
+  const { data } = await api.post(USERS_BASE, p);
   return data;
 }
 
 export async function updateUser(id, payload) {
-  const { data } = await api.patch(
-    `${USERS_BASE}${id}/`,
-    cleanUserPayload(payload, false)
-  );
+  const p = { ...payload };
+  for (const k of ["email", "first_name", "last_name"]) {
+    if (!p[k]) delete p[k];
+  }
+  if (!p.password) delete p.password;
+  if (typeof p.role === "string" && p.role.trim()) {
+    const out = p.role.trim().toUpperCase();
+    const mapOut = { PERSONAL: "STAFF", RESIDENTE: "RESIDENT" };
+    p.role_input = mapOut[out] || out;
+    delete p.role;
+  }
+  const { data } = await api.patch(`${USERS_BASE}${id}/`, p);
   return data;
 }
 
 export async function deleteUser(id) {
   await api.delete(`${USERS_BASE}${id}/`);
-}
-
-export function getToken() {
-  return localStorage.getItem("authToken") || STATIC_TOKEN || "";
 }

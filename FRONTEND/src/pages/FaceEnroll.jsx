@@ -1,3 +1,4 @@
+// src/pages/FaceEnroll.jsx
 import { useEffect, useRef, useState, useMemo } from "react";
 import api from "../api/auth";
 import { faceRegister } from "../api/face";
@@ -44,7 +45,7 @@ export default function FaceEnroll() {
     try {
       const params = { page_size: 100 };
       if (search.trim()) params.search = search.trim();
-      // acción "residents" del AdminUserViewSet
+      // acción "residents" del AdminUserViewSet o endpoint equivalente
       const { data } = await api.get("admin/users/residents/", { params });
       const list = Array.isArray(data) ? data : data.results || data || [];
       setResidents(list);
@@ -80,7 +81,7 @@ export default function FaceEnroll() {
     setErr("");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user" }, // cambia a "environment" si prefieres la trasera
+        video: { facingMode: "user" },
         audio: false,
       });
       if (videoRef.current) {
