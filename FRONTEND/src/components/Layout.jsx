@@ -343,7 +343,7 @@ export default function Layout() {
             onToggle={() => toggle("seguridad")}
             hidden={!show.gSeguridad}
           >
-            <NavItem to="/areas/disponibilidad" hidden={!isAdm}>Reportes de Seguridad (CU30) </NavItem>
+            <NavItem to="/admin/reportes-seguridad" hidden={!isAdm}>Reportes de Seguridad (CU30) </NavItem>
             
             
           </NavGroup>
